@@ -1,0 +1,19 @@
+[project]
+name = "smart-route"
+version = "0.1.0"
+description = "Smart route is an agentic way of managing NDRs to optimize the delivery cost of partner brands and reduce the NDR rate."
+readme = "README.md"
+authors = [
+    { name = "Anujverma89", email = "panuj7295@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "fastapi[standard]>=0.168.4",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
+]
+
+[project.scripts]
+smart-route = "smart_route:main"
