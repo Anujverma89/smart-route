@@ -11,6 +11,9 @@ dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     "fastapi[standard]>=0.168.4",
+    "fastmcp>=4.2.11",
+    "mcp[cli]>=2.4.0",
+    "ollama>=0.6.5",
     "pydantic-settings>=2.16.4",
     "sqlalchemy[asyncio]>=2.1.10",
 ]
