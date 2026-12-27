@@ -5,7 +5,7 @@ import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from src.config.db.session import AsyncSessionLocal
 from src.core.conversations.calls import (
@@ -33,6 +33,8 @@ CALL_AFTER = timedelta(minutes=30)
 CALL_TIMEOUT = timedelta(minutes=15)
 CALL_HOURS = range(9, 21)  # IST
 CHECK_EVERY_SECONDS = 60
+# Per kind of job and check, so that a check ends before a serverless host stops it.
+BATCH_SIZE = 10
 
 
 async def run_follow_ups() -> None:
@@ -47,18 +49,31 @@ async def run_follow_ups() -> None:
 
 async def follow_up_all() -> None:
     now = datetime.now(timezone.utc)
+    # Skip those that were reminded and are not due for the next step yet.
+    due = or_(
+        ConversationRecord.state["reminder_sent"].astext == "false",
+        ConversationRecord.waiting_since <= now - CALL_AFTER,
+    )
+    if calls_enabled() and datetime.now(IST).hour not in CALL_HOURS:
+        due = ConversationRecord.waiting_since > now - CALL_AFTER
     async with AsyncSessionLocal() as db:
         silent = await db.scalars(
             select(ConversationRecord.id).where(
                 ConversationRecord.status == "active",
                 ConversationRecord.waiting_since <= now - REMIND_AFTER,
+                due,
             )
+            # Newest first: a backlog must not delay the customers who can be rescued.
+            .order_by(ConversationRecord.waiting_since.desc())
+            .limit(BATCH_SIZE)
         )
         unsynced = await db.scalars(
             select(ConversationRecord.id).where(
                 ConversationRecord.status == "opted_out",
                 ConversationRecord.opt_out_synced.is_(False),
             )
+            .order_by(func.random())  # one that keeps failing must not block others
+            .limit(BATCH_SIZE)
         )
         stale_calls = await db.scalars(
             select(CallRecord.id).where(

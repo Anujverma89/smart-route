@@ -26,12 +26,26 @@ button:disabled { opacity: .55; cursor: default; }
 .error { color: var(--error); }
 .error:empty { display: none; }
 .muted { color: var(--muted); }
+a { color: var(--accent); }
+header nav { display: flex; gap: 16px; }
+
+#start { width: min(560px, 100%); margin: 0 auto; padding: 48px 16px; display: grid; gap: 28px; }
+#start h1 { font-size: 26px; margin-bottom: 6px; }
+#start h2 { font-size: 17px; margin-bottom: 6px; }
+#start form, #running { display: grid; gap: 10px; }
+#running { gap: 28px; }
+#start progress { width: 100%; height: 10px; accent-color: var(--accent); margin: 10px 0 4px; }
+#start .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+#start .choices select { flex: 1; min-width: 150px; }
+#start .pages { display: flex; flex-wrap: wrap; gap: 8px; }
+.button { display: inline-block; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); text-decoration: none; }
+.button.primary { background: var(--accent); color: var(--on-accent); }
 
 #sign-in { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 #sign-in form { width: min(360px, 100%); display: grid; gap: 10px; }
 #sign-in h1 { font-size: 24px; margin-bottom: 8px; }
 
-#console { height: 100vh; display: flex; flex-direction: column; }
+#console, #chat { height: 100vh; display: flex; flex-direction: column; }
 header { display: flex; align-items: center; gap: 12px 32px; padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
 #summary { display: flex; flex-wrap: wrap; gap: 6px 28px; flex: 1; }
 #summary div { display: flex; align-items: baseline; gap: 6px; }
@@ -71,6 +85,8 @@ header { display: flex; align-items: center; gap: 12px 32px; padding: 12px 20px;
 .message.outgoing { align-self: flex-end; text-align: right; }
 .message.outgoing p { background: var(--selected); text-align: left; }
 .event { align-self: center; text-align: center; font-size: 13px; color: var(--muted); max-width: 560px; overflow-wrap: anywhere; }
+#chat header h1 { flex: 1; }
+#chat .waiting { align-self: flex-start; color: var(--muted); font-size: 13px; }
 .reply { padding: 12px 20px 16px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
 .reply textarea { resize: vertical; min-height: 44px; width: 100%; }
 .reply p { grid-column: 1 / -1; font-size: 13px; }
@@ -79,7 +95,7 @@ header { display: flex; align-items: center; gap: 12px 32px; padding: 12px 20px;
   header { flex-wrap: wrap; padding: 10px 14px; }
   #summary { order: 3; flex-basis: 100%; gap: 4px 18px; }
   #summary dd { font-size: 16px; }
-  #sign-out { margin-left: auto; }
+  #sign-out, #chat header nav { margin-left: auto; }
   #workspace { grid-template-columns: 1fr; }
   #queue { border-right: 0; }
   #workspace.open #queue, #workspace:not(.open) #detail { display: none; }

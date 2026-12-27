@@ -25,6 +25,7 @@ from src.config.settings import get_settings
 from src.core.auth.models import DeliveryTMSTenant
 from src.core.console import models as console_models
 from src.core.conversations import models as conversation_models
+from src.core.intake import models as intake_models
 
 # Use the same database as the app. "%" is special in alembic config values.
 config.set_main_option(

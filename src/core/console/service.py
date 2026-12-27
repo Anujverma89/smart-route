@@ -16,7 +16,12 @@ from src.core.conversations.models import (
     ResolutionRecord,
 )
 from src.core.conversations.report import build_report, resolution_status
-from src.core.conversations.service import load, lock, save
+from src.core.conversations.service import (
+    handle_customer_message,
+    load,
+    lock,
+    save,
+)
 
 PAGE_SIZE = 50
 
@@ -24,6 +29,7 @@ _has_changes = (
     func.jsonb_array_length(ConversationRecord.state["completed_actions"]) > 0
 )
 VIEWS = {
+    "open": ConversationRecord.status.in_(("active", "handed_off")),
     "desk": ConversationRecord.status == "handed_off",
     "agent": and_(ConversationRecord.status == "active", ~_has_changes),
     "resolved": and_(ConversationRecord.status == "active", _has_changes),
@@ -265,6 +271,21 @@ async def send_reply(
         )
     )
     await db.commit()
+    return True
+
+
+async def receive_from_customer(
+    db: AsyncSession, api_key: str, conversation_id: uuid.UUID, text: str
+) -> bool:
+    """A message typed in the web chat, on the customer's side."""
+    owner = await db.scalar(
+        select(ConversationRecord.tms_api_key).where(
+            ConversationRecord.id == conversation_id
+        )
+    )
+    if owner != api_key:
+        return False
+    await handle_customer_message(db, conversation_id, text)
     return True
 
 

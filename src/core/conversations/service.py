@@ -1,12 +1,14 @@
 """Runs agent conversations and saves them."""
 
 import copy
+import logging
 import uuid
 from dataclasses import asdict
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, func, insert, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,7 +28,11 @@ from src.core.integrations.pincode_adapter import PincodeAdapter
 from src.core.integrations.shipment_adapter import ShipmentAdapter
 from src.core.llm.client import choose_tool
 
+logger = logging.getLogger(__name__)
+
 DELIVERED_STATUS = "DELIVERED"
+# NDRs made with the TMS's /v1/sandbox/ndr. They all have the same phone number.
+SANDBOX_AWB_PREFIX = "DLVS"
 # Stored in their own columns or table instead of the state column.
 COLUMN_FIELDS = ("status", "handoff_reason", "opt_out_synced")
 
@@ -60,7 +66,7 @@ async def start_conversation(
         raise NDRNotFound(awb)
     event = events[0]
     phone = event["customer"]["phone"]
-    if shipment["opted_out"] or await _is_opted_out(db, phone, api_key):
+    if shipment["opted_out"] or await _is_opted_out(db, awb, phone, api_key):
         raise CustomerOptedOut(awb)
 
     conversation = Conversation.from_ndr(event)
@@ -77,16 +83,7 @@ async def start_conversation(
         conversation.add_reply(reply)
 
     record = ConversationRecord(
-        id=uuid.uuid4(),
-        awb=awb,
-        ndr_id=event["ndr_id"],
-        brand=event["brand"],
-        reason_code=event["reason_code"],
-        attempted_at=datetime.fromisoformat(event["attempted_at"]),
-        customer_phone=phone,
-        tms_api_key=api_key,
-        status=conversation.status,
-        state={},
+        **_ndr_columns(event, api_key), status=conversation.status, state={}
     )
     db.add(record)
     try:
@@ -101,6 +98,96 @@ async def start_conversation(
     await save(db, record, conversation, saved_messages=0)
     await db.commit()
     return record, reply
+
+
+async def start_conversations(
+    db: AsyncSession, api_key: str, events: list[dict[str, Any]]
+) -> int:
+    """Start a conversation for each new open NDR. Returns how many were started.
+
+    Works in bulk, with the same few queries for one NDR or a hundred.
+    """
+    seen = set(
+        await db.scalars(
+            select(ConversationRecord.ndr_id).where(
+                ConversationRecord.tms_api_key == api_key,
+                ConversationRecord.ndr_id.in_([event["ndr_id"] for event in events]),
+            )
+        )
+    )
+    new = {event["ndr_id"]: event for event in events if event["ndr_id"] not in seen}
+    if not new:
+        return 0
+    stopped = (
+        await db.execute(
+            select(ConversationRecord.awb, ConversationRecord.customer_phone).where(
+                ConversationRecord.tms_api_key == api_key,
+                ConversationRecord.status == "opted_out",
+                ConversationRecord.customer_phone.in_(
+                    [event["customer"]["phone"] for event in new.values()]
+                ),
+            )
+        )
+    ).all()
+    opted_out = {_customer(awb, phone) for awb, phone in stopped}
+
+    orchestrator = build_orchestrator(api_key)
+    now = datetime.now(timezone.utc)
+    rows, openings = [], {}
+    for event in new.values():
+        if _customer(event["awb"], event["customer"]["phone"]) in opted_out:
+            continue
+        try:
+            conversation = Conversation.from_ndr(event)
+            opening = orchestrator.start(conversation)
+            row = _ndr_columns(event, api_key)
+        except (KeyError, TypeError, ValueError) as exc:
+            # One NDR we cannot read must not block the rest of its page.
+            logger.error("NDR %s skipped: %s", event["ndr_id"], type(exc).__name__)
+            continue
+        openings[row["id"]] = opening
+        rows.append(
+            {
+                **row,
+                "status": conversation.status,
+                "opt_out_synced": False,
+                "state": _state(conversation),
+                "waiting_since": now,
+            }
+        )
+    if not rows:
+        return 0
+
+    # A shipment that already has a live conversation keeps it.
+    started = list(
+        await db.scalars(
+            pg_insert(ConversationRecord)
+            .values(rows)
+            .on_conflict_do_nothing(
+                index_elements=["awb"], index_where=text("status = 'active'")
+            )
+            .returning(ConversationRecord.id)
+        )
+    )
+    if started:
+        await db.execute(
+            insert(EventRecord),
+            [{"conversation_id": id_, "kind": "started"} for id_ in started],
+        )
+        await db.execute(
+            insert(MessageRecord),
+            [
+                {
+                    "conversation_id": id_,
+                    "role": "assistant",
+                    "channel": "chat",
+                    "content": openings[id_],
+                }
+                for id_ in started
+            ],
+        )
+    await db.commit()
+    return len(started)
 
 
 async def handle_customer_message(
@@ -173,11 +260,9 @@ async def save(
     _add_events(db, record, conversation)
     saved_actions = len(record.state.get("completed_actions", []))
 
-    state: dict[str, Any] = asdict(conversation)
-    del state["messages"]
     for name in COLUMN_FIELDS:
-        setattr(record, name, state.pop(name))
-    record.state = state
+        setattr(record, name, getattr(conversation, name))
+    record.state = _state(conversation)
 
     for message in conversation.messages[saved_messages:]:
         from_customer = message["role"] == "user"
@@ -207,6 +292,27 @@ async def save(
         await _opt_out_everywhere(db, record)
 
 
+def _ndr_columns(event: dict[str, Any], api_key: str) -> dict[str, Any]:
+    return {
+        "id": uuid.uuid4(),
+        "awb": event["awb"],
+        "ndr_id": event["ndr_id"],
+        "brand": event["brand"],
+        "reason_code": event["reason_code"],
+        "attempted_at": datetime.fromisoformat(event["attempted_at"]),
+        "customer_phone": event["customer"]["phone"],
+        "tms_api_key": api_key,
+    }
+
+
+def _state(conversation: Conversation) -> dict[str, Any]:
+    """The fields that have no column or table of their own."""
+    state = asdict(conversation)
+    for name in ("messages", *COLUMN_FIELDS):
+        del state[name]
+    return state
+
+
 def add_event(
     db: AsyncSession, conversation_id: uuid.UUID, kind: str, detail: str | None = None
 ) -> None:
@@ -230,12 +336,27 @@ def _add_events(
         add_event(db, record.id, "opt_out_saved")
 
 
+def _customer(awb: str, phone: str) -> str:
+    """What STOP applies to: the phone number, or one shipment for a sandbox NDR.
+
+    Otherwise one STOP in a test would block every later test NDR.
+    """
+    return awb if awb.startswith(SANDBOX_AWB_PREFIX) else phone
+
+
+def _is_customer(awb: str, phone: str) -> ColumnElement[bool]:
+    """The same rule as `_customer`, for a query."""
+    if awb.startswith(SANDBOX_AWB_PREFIX):
+        return ConversationRecord.awb == awb
+    return ConversationRecord.customer_phone == phone
+
+
 async def _opt_out_everywhere(db: AsyncSession, record: ConversationRecord) -> None:
     """STOP covers the customer, so close their other conversations too."""
     closed = await db.scalars(
         update(ConversationRecord)
         .where(
-            ConversationRecord.customer_phone == record.customer_phone,
+            _is_customer(record.awb, record.customer_phone),
             ConversationRecord.tms_api_key == record.tms_api_key,
             ConversationRecord.id != record.id,
             ConversationRecord.status != "opted_out",
@@ -248,11 +369,13 @@ async def _opt_out_everywhere(db: AsyncSession, record: ConversationRecord) -> N
         add_event(db, conversation_id, "opted_out", "STOP sent about another shipment")
 
 
-async def _is_opted_out(db: AsyncSession, phone: str, api_key: str) -> bool:
+async def _is_opted_out(
+    db: AsyncSession, awb: str, phone: str, api_key: str
+) -> bool:
     """Tenants are separate: each sandbox key has its own copy of the customers."""
     count = await db.scalar(
         select(func.count()).where(
-            ConversationRecord.customer_phone == phone,
+            _is_customer(awb, phone),
             ConversationRecord.tms_api_key == api_key,
             ConversationRecord.status == "opted_out",
         )

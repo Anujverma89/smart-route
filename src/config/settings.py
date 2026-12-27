@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     twilio_from_number: str | None = None
     public_base_url: str | None = None  # where Twilio can reach this app
 
+    # Lets an outside scheduler call /api/intake/tick. Off until it is set.
+    cron_secret: str | None = None
+    # Set by Vercel, which stops a server between requests.
+    vercel: str | None = None
+
     whisper_model: str = "small"
 
     # Used for the cost per rescued shipment. It is not shown until both are set.

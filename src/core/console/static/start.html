@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'">
+  <title>NDR Rescue</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/console/console.css">
+  <script src="/console/common.js" defer></script>
+  <script src="/console/start.js" defer></script>
+</head>
+<body>
+  <main id="start">
+    <div>
+      <h1>NDR Rescue</h1>
+      <p class="muted">Contacts every customer whose delivery failed, and books what they choose in the TMS.</p>
+    </div>
+
+    <form id="start-form" hidden>
+      <label for="api-key">TMS API key</label>
+      <input id="api-key" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit">Start</button>
+      <p class="muted">Starting reads all open NDRs and opens a conversation for each one.</p>
+    </form>
+    <p class="error" id="error" role="alert"></p>
+
+    <div id="running" hidden>
+      <section>
+        <h2 id="poll-title"></h2>
+        <progress id="progress" max="1" value="0" aria-labelledby="poll-title"></progress>
+        <p id="poll-status" class="muted"></p>
+        <p id="webhook-status" class="muted"></p>
+      </section>
+      <div class="pages">
+        <a class="button primary" href="/chat">Open customer chats</a>
+        <a class="button" href="/console/">Open the desk</a>
+        <button id="sign-out" type="button">Use another key</button>
+      </div>
+      <form id="test-form">
+        <h2>Create a test NDR</h2>
+        <p class="muted">It is created in the TMS only, and should come back here through the webhook.</p>
+        <div class="choices">
+          <select id="test-reason" aria-label="Failure reason"></select>
+          <select id="test-language" aria-label="Customer's language">
+            <option value="en">English</option>
+            <option value="hinglish">Hinglish</option>
+            <option value="hi">Hindi</option>
+            <option value="ta">Tamil</option>
+          </select>
+          <button type="submit">Create</button>
+        </div>
+        <p id="test-result" role="status"></p>
+      </form>
+    </div>
+  </main>
+</body>
+</html>

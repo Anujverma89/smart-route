@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from src.core.conversations.models import (
     CallRecord,
@@ -49,7 +50,11 @@ async def build_report(
 
     With an API key, only the conversations of that TMS tenant are counted.
     """
-    query = select(ConversationRecord).order_by(ConversationRecord.created_at)
+    query = (
+        select(ConversationRecord)
+        .options(defer(ConversationRecord.state))  # large, and not needed here
+        .order_by(ConversationRecord.created_at)
+    )
     if api_key:
         query = query.where(ConversationRecord.tms_api_key == api_key)
     if start:

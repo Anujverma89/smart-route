@@ -1,29 +1,13 @@
 "use strict";
 
 const REFRESH_MS = 10000;
+const SUMMARY_MS = 30000;
 const VIEWS = {
   desk: "Needs the desk",
   agent: "With the agent",
   resolved: "Resolved",
   opted_out: "Opted out",
   all: "All",
-};
-const RESOLUTIONS = {
-  returned: "Returned",
-  rescheduled: "Rescheduled",
-  address_updated: "Address updated",
-  switched_to_prepaid: "Switched to prepaid",
-  waiting_for_customer: "Waiting for customer",
-  with_desk: "Needs the desk",
-  opted_out: "Opted out",
-  no_open_ndr: "No open NDR",
-};
-const REASONS = {
-  CUSTOMER_NOT_REACHABLE: "Not reachable",
-  COD_NOT_READY: "Cash not ready",
-  CUSTOMER_REFUSED: "Refused",
-  FUTURE_DELIVERY_REQUESTED: "Asked for later",
-  ADDRESS_ISSUE: "Address issue",
 };
 const CALLS = {
   placed: "Call in progress",
@@ -43,41 +27,18 @@ const EVENTS = {
   opt_out_saved: "Opt-out saved in the TMS",
 };
 
-const $ = (id) => document.getElementById(id);
 const state = { view: "desk", reason: "", search: "", pages: 1, selected: null, shown: "" };
 let refreshTimer;
 let searchTimer;
+let summaryAt = 0;
 
-// Text is only ever set through textContent, so a customer's message cannot run code.
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children.filter((child) => child !== null));
-  return node;
-}
-
-function time(value) {
-  return new Date(value).toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
-  });
-}
-
-async function api(path, method = "GET", body) {
-  const response = await fetch(`/api/console${path}`, {
-    method,
-    headers: body ? { "Content-Type": "application/json" } : {},
-    body: body && JSON.stringify(body),
-  });
-  if (response.ok) return response.status === 204 ? null : response.json();
-  const detail = (await response.json().catch(() => ({}))).detail;
-  const error = new Error(typeof detail === "string" ? detail : "Something went wrong. Try again.");
-  error.status = response.status;
-  throw error;
-}
+const api = (path, method, body) => request(`/console${path}`, method, body);
 
 /* Sign in */
 
 function showSignIn() {
   clearTimeout(refreshTimer);
+  summaryAt = 0;
   Object.assign(state, { view: "desk", reason: "", search: "", pages: 1, selected: null, shown: "" });
   $("search").value = "";
   $("reason").value = "";
@@ -134,6 +95,7 @@ async function refresh() {
 }
 
 async function loadSummary() {
+  if (Date.now() - summaryAt < SUMMARY_MS) return; // counts every conversation, so not each time
   const data = await api("/summary");
   const percent = (share) => (share === null ? "–" : `${Math.round(share * 100)}%`);
   const minutes = data.median_minutes_to_resolve;
@@ -147,6 +109,7 @@ async function loadSummary() {
     ["median to resolve", minutes === null ? "–" : `${Math.round(minutes)} min`],
     ["per rescue", cost === null ? "–" : `₹${cost.toFixed(2)}`],
   ];
+  summaryAt = Date.now();
   $("summary").replaceChildren(
     ...figures.map(([label, value]) =>
       el("div", {}, el("dt", { textContent: label }), el("dd", { textContent: value }))),
@@ -331,12 +294,8 @@ function replyArea(data) {
   if (data.status !== "handed_off") return el("div");
   const input = el("textarea", { id: "reply-text", rows: 2, maxLength: 4000, required: true });
   input.setAttribute("aria-label", "Reply to the customer");
-  const button = el("button", { className: "primary", type: "submit", textContent: "Save reply" });
-  const form = el("form", { className: "reply" }, input, button,
-    el("p", {
-      className: "muted",
-      textContent: "WhatsApp is not connected yet, so replies are saved here but not sent.",
-    }));
+  const button = el("button", { className: "primary", type: "submit", textContent: "Send reply" });
+  const form = el("form", { className: "reply" }, input, button);
   form.onsubmit = async (event) => {
     event.preventDefault();
     const message = input.value.trim();
@@ -349,3 +308,4 @@ function replyArea(data) {
 }
 
 refresh();
+keepPolling();

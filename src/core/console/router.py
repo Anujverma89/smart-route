@@ -89,7 +89,7 @@ async def summary(
 
 @router.get("/conversations")
 async def list_conversations(
-    view: Literal["desk", "agent", "resolved", "opted_out", "all"] = "desk",
+    view: Literal["open", "desk", "agent", "resolved", "opted_out", "all"] = "desk",
     reason: str = "",
     search: str = "",
     offset: int = 0,
@@ -149,6 +149,20 @@ async def send_reply(
     db: AsyncSession = Depends(get_db),
 ):
     await _run(service.send_reply(db, api_key, conversation_id, payload.message.strip()))
+
+
+@router.post("/conversations/{conversation_id}/customer-messages", status_code=204)
+async def receive_from_customer(
+    conversation_id: uuid.UUID,
+    payload: Reply,
+    api_key: str = Depends(signed_in_key),
+    db: AsyncSession = Depends(get_db),
+):
+    await _run(
+        service.receive_from_customer(
+            db, api_key, conversation_id, payload.message.strip()
+        )
+    )
 
 
 async def _run(action: Awaitable[bool]) -> None:
