@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from typing import Any
 
 import httpx
@@ -10,9 +11,11 @@ from src.config.http_client import http_client
 from src.config.settings import get_settings
 from src.core.llm import ollama_local
 
-MAX_ATTEMPTS = 3
+logger = logging.getLogger(__name__)
+
+MAX_ROUNDS = 3  # times through the list of models
+ROUND_WAIT_SECONDS = 2.0
 TIMEOUT_SECONDS = 20.0
-MAX_WAIT_SECONDS = 5.0
 
 
 class ModelError(Exception):
@@ -38,41 +41,44 @@ async def choose_tool(
 async def _ask_hosted(
     messages: list[dict[str, str]], tools: list[dict[str, Any]]
 ) -> tuple[str | None, dict[str, Any]]:
-    """Call any API that follows OpenAI's chat completions format."""
+    """Call any API that follows OpenAI's chat completions format.
+
+    LLM_MODEL can list several models, separated by commas. Free plans limit each
+    model separately, so when one fails the next is tried straight away.
+    """
     settings = get_settings()
     headers = {}
     if settings.llm_api_key:
         headers["Authorization"] = f"Bearer {settings.llm_api_key.strip()}"
+    models = [name.strip() for name in (settings.llm_model or "").split(",")]
 
     problem = ""
-    for attempt in range(MAX_ATTEMPTS):
-        if attempt:
-            await asyncio.sleep(delay)
-        delay = 2.0**attempt
-        try:
-            response = await http_client.post(
-                settings.llm_base_url.strip().rstrip("/") + "/chat/completions",
-                headers=headers,
-                json={
-                    "model": settings.llm_model,
-                    "messages": messages,
-                    "tools": tools,
-                    "tool_choice": "required",
-                    "temperature": 0,
-                },
-                timeout=TIMEOUT_SECONDS,
-            )
-        except httpx.TransportError as exc:
-            problem = type(exc).__name__
-            continue
-        if response.is_success:
-            return _read_tool_call(response)
-        problem = f"HTTP {response.status_code}"
-        if response.status_code == 429:
-            wait = response.headers.get("Retry-After", "")
-            delay = min(float(wait), MAX_WAIT_SECONDS) if wait.isdecimal() else delay
-        elif response.status_code < 500:
-            break  # a wrong key, model or request will not fix itself
+    for round_number in range(MAX_ROUNDS):
+        if round_number:
+            await asyncio.sleep(ROUND_WAIT_SECONDS * round_number)
+        for model in models:
+            try:
+                response = await http_client.post(
+                    settings.llm_base_url.strip().rstrip("/") + "/chat/completions",
+                    headers=headers,
+                    json={
+                        "model": model,
+                        "messages": messages,
+                        "tools": tools,
+                        "tool_choice": "required",
+                        "temperature": 0,
+                    },
+                    timeout=TIMEOUT_SECONDS,
+                )
+            except httpx.TransportError as exc:
+                problem = type(exc).__name__
+                continue
+            if response.is_success:
+                return _read_tool_call(response)
+            problem = f"HTTP {response.status_code} from {model}"
+            logger.warning("Model call failed: %s", problem)
+            if response.status_code == 401:
+                raise ModelError("The hosted model rejected LLM_API_KEY")
     raise ModelError(f"The hosted model failed: {problem}")
 
 

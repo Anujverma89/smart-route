@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     # Without a URL, the local Ollama model is used.
     llm_base_url: str | None = None
     llm_api_key: str | None = None
-    llm_model: str | None = None
+    llm_model: str | None = None  # one model, or several separated by commas
 
     # Phone calls stay off until all four are set.
     twilio_account_sid: str | None = None
