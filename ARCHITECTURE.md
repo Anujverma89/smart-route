@@ -31,6 +31,7 @@ flowchart LR
 | Trigger | What happens |
 |---|---|
 | An API key is entered on `/` | The key is checked with the TMS, the webhook is registered, and the first poll begins. |
+| "Try the demo" is clicked on `/` | A new TMS key is created, and one page of 50 NDRs is opened. All its data is deleted from our database when the demo ends, or after an hour. At most 50 demos run at once, and a demo never places phone calls. |
 | A poll during the first pass | One page of 50 open NDRs is read. Each new NDR gets a conversation and its opening message. The next poll reads the next page. |
 | A poll after the first pass | The last page is read, because the TMS adds new NDRs there. One other page is read in turn, because pages shift when NDRs are resolved. |
 | The TMS calls `POST /api/webhooks/ndr/{token}` | The NDR and shipment are read from the TMS, and the conversation starts at once. |

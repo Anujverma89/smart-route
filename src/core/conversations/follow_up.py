@@ -21,6 +21,7 @@ from src.core.conversations.service import (
     lock,
     save,
 )
+from src.core.intake.models import NDRFeed
 from src.core.integrations.base_adapter import TMSError
 from src.core.integrations.shipment_adapter import IST
 from src.core.integrations.voice_adapter import calls_enabled
@@ -112,7 +113,10 @@ async def _follow_up(conversation_id: uuid.UUID) -> None:
             return
 
         conversation = await load(db, record)
-        if waited >= CALL_AFTER and calls_enabled() and not call_statuses:
+        demo = await db.scalar(  # a visitor must not be able to make the app ring anyone
+            select(NDRFeed.demo_until).where(NDRFeed.tms_api_key == record.tms_api_key)
+        )
+        if waited >= CALL_AFTER and calls_enabled() and not call_statuses and not demo:
             if datetime.now(IST).hour in CALL_HOURS:
                 await place_call(db, record, conversation)
             return

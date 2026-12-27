@@ -28,7 +28,9 @@ async def is_valid_key(api_key: str, ndrs: NDRPollerAdapter) -> bool:
     return True
 
 
-async def create_session(db: AsyncSession, api_key: str) -> str:
+async def create_session(
+    db: AsyncSession, api_key: str, length: timedelta = SESSION_LENGTH
+) -> str:
     """Return the token to keep in the browser's cookie."""
     now = datetime.now(timezone.utc)
     await db.execute(delete(ConsoleSession).where(ConsoleSession.expires_at <= now))
@@ -37,18 +39,22 @@ async def create_session(db: AsyncSession, api_key: str) -> str:
         ConsoleSession(
             token_hash=_hash(token),
             tms_api_key=api_key,
-            expires_at=now + SESSION_LENGTH,
+            expires_at=now + length,
         )
     )
     await db.commit()
     return token
 
 
-async def end_session(db: AsyncSession, token: str) -> None:
-    await db.execute(
-        delete(ConsoleSession).where(ConsoleSession.token_hash == _hash(token))
+async def end_session(db: AsyncSession, token: str) -> str | None:
+    """Return the API key that was signed in."""
+    api_key = await db.scalar(
+        delete(ConsoleSession)
+        .where(ConsoleSession.token_hash == _hash(token))
+        .returning(ConsoleSession.tms_api_key)
     )
     await db.commit()
+    return api_key
 
 
 async def signed_in_key(

@@ -3,15 +3,15 @@ import secrets
 import uuid
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config.db.session import get_db
 from src.config.settings import get_settings
-from src.core.console.sessions import signed_in_key
+from src.core.console.sessions import COOKIE, create_session, signed_in_key
 from src.core.conversations.follow_up import follow_up_all
-from src.core.intake import service
+from src.core.intake import demo, service
 from src.core.integrations.base_adapter import TMSError
 from src.core.integrations.sandbox_adapter import SandboxAdapter, get_sandbox_adapter
 
@@ -52,6 +52,28 @@ async def start(
     return await service.describe_feed(db, feed)
 
 
+@router.post("/demo")
+async def start_demo(
+    request: Request, response: Response, db: AsyncSession = Depends(get_db)
+):
+    """Sign the visitor in with a new, temporary key. The key is never shown."""
+    try:
+        api_key = await demo.start_demo(db, _public_base_url(request))
+    except demo.DemosFull:
+        raise HTTPException(503, "Many demos are running. Try again later.") from None
+    except TMSError as exc:
+        raise HTTPException(502, "The TMS is not responding. Try again soon.") from exc
+    # No max_age, so the browser forgets it when it closes.
+    response.set_cookie(
+        COOKIE,
+        await create_session(db, api_key, demo.DEMO_LENGTH),
+        httponly=True,
+        samesite="strict",
+        secure=request.url.scheme == "https",
+    )
+    return await service.describe_feed(db, await service.get_feed(db, api_key))
+
+
 @router.post("/intake/poll")
 async def poll(
     api_key: str = Depends(signed_in_key), db: AsyncSession = Depends(get_db)
@@ -66,7 +88,9 @@ async def poll(
     except TMSError as exc:
         raise HTTPException(502, "The TMS is not responding. Trying again.") from exc
     await follow_up_all()
-    return await service.describe_feed(db, feed)
+    await demo.delete_expired_demos(db)
+    feed = await service.get_feed(db, api_key)  # it may have been a demo that ended
+    return await service.describe_feed(db, feed) if feed else {"started": False}
 
 
 @router.post("/intake/test-ndr", status_code=201)
@@ -91,13 +115,16 @@ async def create_test_ndr(
 
 
 @router.get("/intake/tick", status_code=204)
-async def tick(authorization: str = Header("")):
+async def tick(
+    authorization: str = Header(""), db: AsyncSession = Depends(get_db)
+):
     """For an outside scheduler, so work goes on when no page is open."""
     secret = get_settings().cron_secret
     if not secret or not secrets.compare_digest(
         authorization.encode(), f"Bearer {secret}".encode()
     ):
         raise HTTPException(404, "Not Found")
+    await demo.delete_expired_demos(db)
     await service.poll_all()
     await follow_up_all()
 

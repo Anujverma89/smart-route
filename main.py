@@ -16,6 +16,7 @@ from src.core.conversations.call_router import router as call_router
 from src.core.conversations.follow_up import run_follow_ups
 from src.core.intake.router import router as intake_router
 from src.core.intake.service import run_polling
+from src.core.intake.demo import run_demo_cleanup
 
 settings = get_settings()
 
@@ -26,7 +27,7 @@ app_router = APIRouter(prefix="/api", tags=["api"])
 async def lifespan(app: FastAPI):
     # Vercel stops the server between requests, which could freeze a worker while it
     # holds a database lock. There, open pages and the scheduler do this work instead.
-    jobs = [] if settings.vercel else [run_follow_ups(), run_polling()]
+    jobs = [] if settings.vercel else [run_follow_ups(), run_polling(), run_demo_cleanup()]
     workers = [asyncio.create_task(job) for job in jobs]
     yield
     for worker in workers:

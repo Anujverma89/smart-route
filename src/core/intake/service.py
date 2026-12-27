@@ -19,7 +19,7 @@ from src.config.db.session import AsyncSessionLocal
 from src.config.http_client import http_client
 from src.core.agent.tool_registry import OPEN_STATUS
 from src.core.conversations.models import ConversationRecord
-from src.core.conversations.service import start_conversations
+from src.core.conversations.service import SANDBOX_AWB_PREFIX, start_conversations
 from src.core.intake.models import NDRFeed
 from src.core.integrations.base_adapter import TMSError
 from src.core.integrations.ndr_poller_adapter import NDRPollerAdapter
@@ -35,7 +35,13 @@ POLL_GAP = timedelta(seconds=45)
 CHECK_EVERY_SECONDS = 5
 
 
-async def start_feed(db: AsyncSession, api_key: str, base_url: str | None) -> NDRFeed:
+async def start_feed(
+    db: AsyncSession,
+    api_key: str,
+    base_url: str | None,
+    *,
+    demo_until: datetime | None = None,
+) -> NDRFeed:
     """Create the feed for an API key and register its webhook. Safe to repeat."""
     await db.execute(
         insert(NDRFeed)
@@ -45,6 +51,7 @@ async def start_feed(db: AsyncSession, api_key: str, base_url: str | None) -> ND
             webhook_token=secrets.token_urlsafe(32),
             next_page=1,
             caught_up=False,
+            demo_until=demo_until,
         )
         .on_conflict_do_nothing(index_elements=["tms_api_key"])
     )
@@ -72,6 +79,7 @@ async def describe_feed(db: AsyncSession, feed: NDRFeed) -> dict[str, Any]:
     )
     return {
         "started": True,
+        "demo_until": feed.demo_until,
         "caught_up": feed.caught_up,
         "open_ndrs": feed.total,
         "read": None if feed.caught_up else (feed.next_page - 1) * PER_PAGE,
@@ -91,6 +99,8 @@ async def poll_feed(db: AsyncSession, feed_id: uuid.UUID) -> int:
     feed = await _claim_poll(db, feed_id)
     if feed is None:
         return 0
+    if feed.demo_until:
+        return await _poll_demo(db, feed)
     ndrs = NDRPollerAdapter(http_client)
     page, api_key, caught_up = feed.next_page, feed.tms_api_key, feed.caught_up
 
@@ -111,6 +121,26 @@ async def poll_feed(db: AsyncSession, feed_id: uuid.UUID) -> int:
             caught_up=caught_up or result["next_page"] is None,
             total=result["total"],
         )
+    )
+    await db.commit()
+    return started
+
+
+async def _poll_demo(db: AsyncSession, feed: NDRFeed) -> int:
+    """Read one page of NDRs, and after that only the ones the visitor creates."""
+    ndrs = NDRPollerAdapter(http_client)
+    api_key, first = feed.tms_api_key, not feed.caught_up
+    # New NDRs go at the end, which is a new page when the last one is full.
+    page = 1 if first else (feed.total or 0) // PER_PAGE + 1
+    result = await ndrs.get_page(api_key, page=page, per_page=PER_PAGE)
+    events = result["data"]
+    if not first:
+        events = [e for e in events if e["awb"].startswith(SANDBOX_AWB_PREFIX)]
+    started = await start_conversations(db, api_key, events)
+    await db.execute(
+        update(NDRFeed)
+        .where(NDRFeed.id == feed.id)
+        .values(caught_up=True, total=result["total"])
     )
     await db.commit()
     return started

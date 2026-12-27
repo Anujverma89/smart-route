@@ -60,6 +60,8 @@ header :focus-visible { outline-color: var(--on-bar); }
 #start > :first-child { background: var(--bar); color: var(--on-bar); border-radius: 14px; padding: 24px; }
 #start > :first-child .muted { color: inherit; }
 #start > :is(form, #running, #loading) { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+#start hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
+#demo { background: var(--bar); color: var(--on-bar); border-color: var(--bar); font-weight: 600; }
 #start h1 { font-size: 26px; margin-bottom: 6px; }
 #start h2 { font-size: 17px; margin-bottom: 6px; }
 #start form, #running { display: grid; gap: 10px; }

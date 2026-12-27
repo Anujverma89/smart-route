@@ -26,6 +26,9 @@ class NDRFeed(Base):
     caught_up: Mapped[bool] = mapped_column(default=False)
     total: Mapped[int | None]  # open NDRs in the TMS at the last poll
 
+    # Set only for a demo. Its data is deleted at this time.
+    demo_until: Mapped[datetime | None] = mapped_column(Timestamp)
+
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
     last_polled_at: Mapped[datetime | None] = mapped_column(Timestamp)
     last_webhook_at: Mapped[datetime | None] = mapped_column(Timestamp)

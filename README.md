@@ -8,6 +8,8 @@ When a delivery fails, NDR Rescue messages the customer, agrees a fix in their l
 
 ## Try it
 
+No key? Click **Try the demo** on `/`. It opens 50 sample chats with a temporary key, and deletes everything when you end the demo or after an hour.
+
 1. **Open `/`** and enter your TMS API key. This registers the webhook and begins the first poll, 50 NDRs at a time. The full 2,000 take a few minutes, but you can continue straight away.
 2. **Open `/chat`** to see all open conversations. Choose one and reply as the customer, for example `kal shaam ko bhej do`, then `haan`.
 3. **Open `/console`** to see the same conversation from the desk. Click "Take over" and reply. Your reply appears in `/chat`.
@@ -22,6 +24,7 @@ When a delivery fails, NDR Rescue messages the customer, agrees a fix in their l
 | API key entered on `/` | Webhook registered, first poll begins |
 | Each poll | A conversation for every new open NDR |
 | Webhook `ndr.created` | A conversation starts at once |
+| "Try the demo" clicked on `/` | A temporary key is created and 50 chats open |
 | Customer message in `/chat` | The agent replies, and updates the TMS after a "yes" |
 | 15 minutes of silence | One reminder |
 | 30 minutes of silence | Handed to the desk |

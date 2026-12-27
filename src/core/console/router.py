@@ -17,6 +17,7 @@ from src.core.console.sessions import (
     is_valid_key,
     signed_in_key,
 )
+from src.core.intake.demo import end_demo
 from src.core.integrations.base_adapter import TMSError
 from src.core.integrations.ndr_poller_adapter import (
     NDRPollerAdapter,
@@ -76,7 +77,9 @@ async def sign_out(
     db: AsyncSession = Depends(get_db),
 ):
     if token:
-        await end_session(db, token)
+        api_key = await end_session(db, token)
+        if api_key:
+            await end_demo(db, api_key)  # does nothing unless it is a demo
     response.delete_cookie(COOKIE)
 
 

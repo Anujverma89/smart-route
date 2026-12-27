@@ -21,13 +21,19 @@ function showFeed(feed, error) {
   $("running").hidden = false;
 
   const { open_ndrs: total, read, conversations } = feed;
-  $("poll-title").textContent = feed.caught_up ? "Running" : "Reading open NDRs";
+  $("poll-title").textContent = feed.demo_until
+    ? "Demo running" : feed.caught_up ? "Running" : "Reading open NDRs";
+  $("sign-out").textContent = feed.demo_until ? "End demo" : "Use another key";
   $("progress").hidden = feed.caught_up;
   $("progress").value = total ? Math.min(read / total, 1) : 0;
   const count = conversations.toLocaleString("en-IN");
   $("poll-status").textContent = feed.caught_up
     ? `${count} conversations started. Last checked the TMS ${time(feed.last_polled_at)}.`
     : `${count} conversations started${total ? `, ${total.toLocaleString("en-IN")} open NDRs in the TMS` : ""}. Keep this page, the chat or the desk open.`;
+  if (feed.demo_until) {
+    $("poll-status").textContent =
+      `${count} sample chats. Everything is deleted when you end the demo, or at ${time(feed.demo_until)}.`;
+  }
   $("webhook-status").textContent = !feed.webhook_registered
     ? "The webhook is not registered, so new NDRs arrive by polling only."
     : feed.last_webhook_at
@@ -56,6 +62,21 @@ $("start-form").addEventListener("submit", async (event) => {
     $("error").textContent = error.status === 422 ? "That is not a valid API key." : error.message;
   } finally {
     button.disabled = false;
+  }
+});
+
+$("demo").addEventListener("click", async () => {
+  const buttons = $("start-form").querySelectorAll("button");
+  for (const button of buttons) button.disabled = true;
+  $("demo").textContent = "Setting up the demo…";
+  $("error").textContent = "";
+  try {
+    begin(await request("/demo", "POST"));
+  } catch (error) {
+    $("error").textContent = error.message;
+  } finally {
+    for (const button of buttons) button.disabled = false;
+    $("demo").textContent = "Try the demo";
   }
 });
 
