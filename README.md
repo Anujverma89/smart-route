@@ -50,6 +50,7 @@ uv run uvicorn main:app --reload      # http://localhost:8000
 | `CRON_SECRET` | No | Lets a scheduler call `/api/intake/tick` |
 | `TWILIO_*` | No | Follow-up calls. **They ring the phone numbers in the NDR data.** |
 | `COST_PER_MESSAGE_INR`, `COST_PER_CALL_INR` | No | Shows the cost per rescued shipment |
+| `RETURN_COST_INR` | No | What one returned parcel costs the seller, for the money saved in the console. Default 150. |
 
 On a laptop the TMS cannot reach the webhook, so NDRs arrive by polling only.
 

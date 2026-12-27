@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     # Used for the cost per rescued shipment. It is not shown until both are set.
     cost_per_message_inr: float | None = None
     cost_per_call_inr: float | None = None
+    # What a seller pays when one parcel is returned. Used for the money saved.
+    return_cost_inr: float = 150
 
 
 @lru_cache(maxsize=1)

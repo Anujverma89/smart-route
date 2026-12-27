@@ -46,6 +46,9 @@ async def get_summary(db: AsyncSession, api_key: str) -> dict[str, Any]:
     summary = (await build_report(db, api_key=api_key))["summary"]
     return {
         **summary,
+        # An estimate: a rescued parcel has a fix booked, but may not be delivered yet.
+        "saved_inr": round(summary["rescued"] * get_settings().return_cost_inr),
+        "return_cost_inr": get_settings().return_cost_inr,
         "cost_per_rescue_inr": await _cost_per_rescue(db, api_key, summary["rescued"]),
     }
 

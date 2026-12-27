@@ -123,8 +123,17 @@ async function loadSummary() {
     ["median to resolve", minutes === null ? "–" : `${Math.round(minutes)} min`],
     ["per rescue", cost === null ? "–" : `₹${cost.toFixed(2)}`],
   ];
+  const rupees = (amount) => `₹${amount.toLocaleString("en-IN")}`;
+  const saved = el("div", { className: "saved" },
+    el("dt", { textContent: "saved (estimate)" }),
+    el("dd", { textContent: rupees(data.saved_inr) }),
+    el("dd", {
+      className: "working",
+      textContent: `${data.rescued.toLocaleString("en-IN")} rescued × ${rupees(data.return_cost_inr)} per return`,
+    }));
   summaryAt = Date.now();
   $("summary").replaceChildren(
+    saved,
     ...figures.map(([label, value]) =>
       el("div", {}, el("dt", { textContent: label }), el("dd", { textContent: value }))),
   );
