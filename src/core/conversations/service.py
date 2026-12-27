@@ -17,13 +17,14 @@ from src.core.agent.orchestrator import AgentOrchestrator
 from src.core.agent.tool_registry import OPEN_STATUS, DeliveryTools
 from src.core.conversations.models import (
     ConversationRecord,
+    EventRecord,
     MessageRecord,
     ResolutionRecord,
 )
 from src.core.integrations.ndr_poller_adapter import NDRPollerAdapter
 from src.core.integrations.pincode_adapter import PincodeAdapter
 from src.core.integrations.shipment_adapter import ShipmentAdapter
-from src.core.llm.ollama_local import generate
+from src.core.llm.client import choose_tool
 
 DELIVERED_STATUS = "DELIVERED"
 # Stored in their own columns or table instead of the state column.
@@ -42,7 +43,7 @@ def build_orchestrator(api_key: str) -> AgentOrchestrator:
     tools = DeliveryTools(
         ShipmentAdapter(http_client), PincodeAdapter(http_client), api_key
     )
-    return AgentOrchestrator(generate, tools)
+    return AgentOrchestrator(choose_tool, tools)
 
 
 async def start_conversation(
@@ -59,7 +60,7 @@ async def start_conversation(
         raise NDRNotFound(awb)
     event = events[0]
     phone = event["customer"]["phone"]
-    if shipment["opted_out"] or await _is_opted_out(db, phone):
+    if shipment["opted_out"] or await _is_opted_out(db, phone, api_key):
         raise CustomerOptedOut(awb)
 
     conversation = Conversation.from_ndr(event)
@@ -96,6 +97,7 @@ async def start_conversation(
         if live is None:
             raise
         return live
+    add_event(db, record.id, "started")
     await save(db, record, conversation, saved_messages=0)
     await db.commit()
     return record, reply
@@ -168,6 +170,7 @@ async def save(
 ) -> None:
     """Save a conversation and what was added to it. The caller commits."""
     newly_opted_out = conversation.status == "opted_out" != record.status
+    _add_events(db, record, conversation)
     saved_actions = len(record.state.get("completed_actions", []))
 
     state: dict[str, Any] = asdict(conversation)
@@ -204,24 +207,53 @@ async def save(
         await _opt_out_everywhere(db, record)
 
 
+def add_event(
+    db: AsyncSession, conversation_id: uuid.UUID, kind: str, detail: str | None = None
+) -> None:
+    db.add(EventRecord(conversation_id=conversation_id, kind=kind, detail=detail))
+
+
+def _add_events(
+    db: AsyncSession, record: ConversationRecord, conversation: Conversation
+) -> None:
+    """Compare with the saved record and note what has changed since."""
+    if conversation.reminder_sent and not record.state.get("reminder_sent"):
+        add_event(db, record.id, "reminder_sent")
+    if conversation.status != record.status:
+        if conversation.status == "handed_off":
+            add_event(db, record.id, "handed_off", conversation.handoff_reason)
+        elif conversation.status == "opted_out":
+            add_event(db, record.id, "opted_out")
+        elif conversation.status == "active":
+            add_event(db, record.id, "returned_to_agent")
+    if conversation.opt_out_synced and not record.opt_out_synced:
+        add_event(db, record.id, "opt_out_saved")
+
+
 async def _opt_out_everywhere(db: AsyncSession, record: ConversationRecord) -> None:
     """STOP covers the customer, so close their other conversations too."""
-    await db.execute(
+    closed = await db.scalars(
         update(ConversationRecord)
         .where(
             ConversationRecord.customer_phone == record.customer_phone,
+            ConversationRecord.tms_api_key == record.tms_api_key,
             ConversationRecord.id != record.id,
             ConversationRecord.status != "opted_out",
         )
         .values(status="opted_out", waiting_since=None)
+        .returning(ConversationRecord.id)
         .execution_options(synchronize_session=False)
     )
+    for conversation_id in closed.all():
+        add_event(db, conversation_id, "opted_out", "STOP sent about another shipment")
 
 
-async def _is_opted_out(db: AsyncSession, phone: str) -> bool:
+async def _is_opted_out(db: AsyncSession, phone: str, api_key: str) -> bool:
+    """Tenants are separate: each sandbox key has its own copy of the customers."""
     count = await db.scalar(
         select(func.count()).where(
             ConversationRecord.customer_phone == phone,
+            ConversationRecord.tms_api_key == api_key,
             ConversationRecord.status == "opted_out",
         )
     )

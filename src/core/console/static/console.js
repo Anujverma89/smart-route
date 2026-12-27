@@ -33,8 +33,18 @@ const CALLS = {
   failed: "Call failed",
 };
 
+const EVENTS = {
+  delivery_failed: "Delivery failed",
+  started: "Conversation started",
+  reminder_sent: "Reminder sent",
+  handed_off: "Handed to the desk",
+  returned_to_agent: "Given back to the agent",
+  opted_out: "Customer opted out",
+  opt_out_saved: "Opt-out saved in the TMS",
+};
+
 const $ = (id) => document.getElementById(id);
-const state = { view: "desk", search: "", pages: 1, selected: null, shown: "" };
+const state = { view: "desk", reason: "", search: "", pages: 1, selected: null, shown: "" };
 let refreshTimer;
 let searchTimer;
 
@@ -68,8 +78,9 @@ async function api(path, method = "GET", body) {
 
 function showSignIn() {
   clearTimeout(refreshTimer);
-  Object.assign(state, { view: "desk", search: "", pages: 1, selected: null, shown: "" });
+  Object.assign(state, { view: "desk", reason: "", search: "", pages: 1, selected: null, shown: "" });
   $("search").value = "";
+  $("reason").value = "";
   for (const id of ["summary", "list", "detail"]) $(id).replaceChildren();
   $("workspace").classList.remove("open");
   $("console").hidden = true;
@@ -128,10 +139,11 @@ async function loadSummary() {
   const minutes = data.median_minutes_to_resolve;
   const cost = data.cost_per_rescue_inr;
   const figures = [
-    ["NDRs", data.ndrs],
+    ["contacted", data.contacted],
+    ["resolved", data.resolved],
     ["rescued", data.rescued],
     ["rescue rate", percent(data.rescue_rate)],
-    ["contacted within 30 min", percent(data.contacted_within_30_minutes)],
+    ["within 30 min", percent(data.contacted_within_30_minutes)],
     ["median to resolve", minutes === null ? "–" : `${Math.round(minutes)} min`],
     ["per rescue", cost === null ? "–" : `₹${cost.toFixed(2)}`],
   ];
@@ -142,16 +154,16 @@ async function loadSummary() {
 }
 
 async function loadList() {
-  const { view, search, pages } = state;
+  const { view, reason, search, pages } = state;
   let result;
   const rows = [];
   for (let page = 0; page < pages; page += 1) {
-    const query = new URLSearchParams({ view, search, offset: rows.length });
+    const query = new URLSearchParams({ view, reason, search, offset: rows.length });
     result = await api(`/conversations?${query}`);
     rows.push(...result.conversations);
     if (!result.has_more) break;
   }
-  if (view !== state.view || search !== state.search) return; // a newer request is running
+  if (view !== state.view || reason !== state.reason || search !== state.search) return; // a newer request is running
   $("views").replaceChildren(
     ...Object.entries(VIEWS).map(([name, label]) => {
       const button = el("button", { type: "button", textContent: `${label} ${result.counts[name]}` });
@@ -165,8 +177,8 @@ async function loadList() {
 }
 
 function emptyList() {
-  const text = state.search
-    ? "No conversations match your search."
+  const text = state.search || state.reason
+    ? "No conversations match these filters."
     : state.view === "desk" ? "Nothing is waiting for the desk." : "No conversations here yet.";
   return el("p", { className: "muted", textContent: text });
 }
@@ -191,6 +203,11 @@ async function changeList(change) {
   await refresh();
 }
 
+$("reason").append(
+  el("option", { value: "", textContent: "All failure reasons" }),
+  ...Object.entries(REASONS).map(([value, textContent]) => el("option", { value, textContent })),
+);
+$("reason").addEventListener("change", () => changeList({ reason: $("reason").value }));
 $("search").addEventListener("input", () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => changeList({ search: $("search").value.trim() }), 300);
@@ -223,7 +240,7 @@ async function loadDetail() {
   const typing = document.activeElement?.id === "reply-text";
   state.shown = snapshot;
 
-  const thread = el("div", { className: "thread", tabIndex: 0 }, ...timeline(data));
+  const thread = el("div", { className: "thread", tabIndex: 0 }, ...data.timeline.map(timelineNode));
   $("detail").replaceChildren(detailHead(data), thread, replyArea(data));
   if (draft && $("reply-text")) $("reply-text").value = draft;
   if (typing) $("reply-text")?.focus();
@@ -274,17 +291,14 @@ async function run(button, path, body) {
   return true;
 }
 
-function timeline(data) {
-  const entries = [
-    ...data.messages.map((message) => ({ at: message.at, node: messageNode(message) })),
-    ...data.calls.map((call) => ({ at: call.at, node: eventNode(CALLS[call.status], call.at) })),
-    ...data.changes.map((change) => ({
-      at: change.at, node: eventNode(`Saved in the TMS: ${describeChange(change)}`, change.at),
-    })),
-  ];
-  return entries
-    .sort((a, b) => new Date(a.at) - new Date(b.at))
-    .map((entry) => entry.node);
+function timelineNode(entry) {
+  if (entry.type === "message") return messageNode(entry);
+  if (entry.type === "call") return eventNode(CALLS[entry.status], entry.at);
+  if (entry.type === "change") {
+    return eventNode(`Saved in the TMS: ${describeChange(entry)}`, entry.at);
+  }
+  const detail = entry.detail ? `: ${entry.detail}` : "";
+  return eventNode(EVENTS[entry.kind] + detail, entry.at);
 }
 
 function describeChange({ action, details }) {

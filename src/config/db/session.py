@@ -12,6 +12,8 @@ engine = create_async_engine(
     settings.postgresql_uri,
     echo=False,
     pool_pre_ping=True,
+    # Query values include phone numbers and messages, so keep them out of errors.
+    hide_parameters=True,
 )
 
 AsyncSessionLocal = async_sessionmaker(

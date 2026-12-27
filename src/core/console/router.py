@@ -90,13 +90,14 @@ async def summary(
 @router.get("/conversations")
 async def list_conversations(
     view: Literal["desk", "agent", "resolved", "opted_out", "all"] = "desk",
+    reason: str = "",
     search: str = "",
     offset: int = 0,
     api_key: str = Depends(signed_in_key),
     db: AsyncSession = Depends(get_db),
 ):
     return await service.list_conversations(
-        db, api_key, view, search.strip(), max(offset, 0)
+        db, api_key, view, reason, search.strip(), max(offset, 0)
     )
 
 
@@ -110,6 +111,16 @@ async def get_conversation(
     if conversation is None:
         raise HTTPException(404, "Conversation not found")
     return conversation
+
+
+@router.get("/shipments/{awb}/timeline")
+async def get_timeline(
+    awb: str, api_key: str = Depends(signed_in_key), db: AsyncSession = Depends(get_db)
+):
+    timeline = await service.get_timeline(db, api_key, awb)
+    if not timeline:
+        raise HTTPException(404, "Shipment not found")
+    return timeline
 
 
 @router.post("/conversations/{conversation_id}/take-over", status_code=204)

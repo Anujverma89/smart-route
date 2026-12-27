@@ -14,7 +14,13 @@ from src.core.conversations.calls import (
     place_call,
 )
 from src.core.conversations.models import CallRecord, ConversationRecord
-from src.core.conversations.service import build_orchestrator, load, lock, save
+from src.core.conversations.service import (
+    add_event,
+    build_orchestrator,
+    load,
+    lock,
+    save,
+)
 from src.core.integrations.base_adapter import TMSError
 from src.core.integrations.shipment_adapter import IST
 from src.core.integrations.voice_adapter import calls_enabled
@@ -121,6 +127,7 @@ async def _sync_opt_out(conversation_id: uuid.UUID) -> None:
             logger.error("Opt-out still not saved in TMS for %s: %s", record.awb, exc)
             return
         record.opt_out_synced = True
+        add_event(db, record.id, "opt_out_saved")
         await db.commit()
 
 

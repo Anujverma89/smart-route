@@ -17,7 +17,7 @@
 body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.45 system-ui, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif; }
 h1, h2, p, dl, dd, ul { margin: 0; padding: 0; }
 h1 { font-size: 17px; }
-button, input, textarea { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
+button, input, select, textarea { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
 button { cursor: pointer; white-space: nowrap; }
 button:hover { border-color: var(--accent); }
 button:disabled { opacity: .55; cursor: default; }
@@ -44,6 +44,7 @@ header { display: flex; align-items: center; gap: 12px 32px; padding: 12px 20px;
 #views { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 12px 0; }
 #views button { padding: 4px 10px; font-size: 13px; }
 #views button[aria-pressed="true"] { background: var(--selected); border-color: var(--accent); }
+#reason { margin: 10px 12px 0; }
 #search { margin: 10px 12px; }
 #list { list-style: none; overflow-y: auto; flex: 1; border-top: 1px solid var(--line); }
 #list > p { padding: 20px 14px; }

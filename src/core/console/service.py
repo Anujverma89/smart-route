@@ -11,6 +11,7 @@ from src.config.settings import get_settings
 from src.core.conversations.models import (
     CallRecord,
     ConversationRecord,
+    EventRecord,
     MessageRecord,
     ResolutionRecord,
 )
@@ -67,9 +68,11 @@ async def _cost_per_rescue(
 
 
 async def list_conversations(
-    db: AsyncSession, api_key: str, view: str, search: str, offset: int
+    db: AsyncSession, api_key: str, view: str, reason: str, search: str, offset: int
 ) -> dict[str, Any]:
     owned = ConversationRecord.tms_api_key == api_key
+    if reason:
+        owned = and_(owned, ConversationRecord.reason_code == reason)
     counts = (
         await db.execute(
             select(
@@ -116,10 +119,6 @@ async def get_conversation(
     if record is None:
         return None
 
-    async def rows(model: Any, order_by: Any) -> list[Any]:
-        query = select(model).where(model.conversation_id == conversation_id)
-        return list(await db.scalars(query.order_by(order_by)))
-
     return {
         **_describe(record),
         "phone": record.customer_phone,
@@ -128,24 +127,75 @@ async def get_conversation(
         "cod_amount": record.state["cod_amount"],
         "courier_remark": record.state["courier_remark"],
         "attempted_at": record.attempted_at,
-        "messages": [
-            {
-                "role": message.role,
-                "channel": message.channel,
-                "content": message.content,
-                "at": message.created_at,
-            }
-            for message in await rows(MessageRecord, MessageRecord.id)
-        ],
-        "changes": [
-            {"action": change.action, "details": change.details, "at": change.created_at}
-            for change in await rows(ResolutionRecord, ResolutionRecord.id)
-        ],
-        "calls": [
-            {"status": call.status, "transcript": call.transcript, "at": call.created_at}
-            for call in await rows(CallRecord, CallRecord.created_at)
-        ],
+        "timeline": await get_timeline(db, api_key, record.awb),
     }
+
+
+async def get_timeline(db: AsyncSession, api_key: str, awb: str) -> list[dict[str, Any]]:
+    """Everything that happened to a shipment, oldest first, in all conversations."""
+    records = list(
+        await db.scalars(
+            select(ConversationRecord).where(
+                ConversationRecord.awb == awb, ConversationRecord.tms_api_key == api_key
+            )
+        )
+    )
+    ids = [record.id for record in records]
+
+    async def rows(model: Any) -> list[Any]:
+        query = select(model).where(model.conversation_id.in_(ids)).order_by(model.id)
+        return list(await db.scalars(query))
+
+    failures = {record.ndr_id: record for record in records}.values()
+    timeline = [
+        {
+            "type": "event",
+            "kind": "delivery_failed",
+            "detail": record.state["courier_remark"],
+            "at": record.attempted_at,
+        }
+        for record in failures
+    ]
+    timeline += [
+        {
+            "type": "event",
+            "kind": event.kind,
+            "detail": event.detail,
+            "at": event.created_at,
+        }
+        for event in await rows(EventRecord)
+    ]
+    timeline += [
+        {
+            "type": "message",
+            "role": message.role,
+            "channel": message.channel,
+            "content": message.content,
+            "at": message.created_at,
+        }
+        for message in await rows(MessageRecord)
+    ]
+    timeline += [
+        {"type": "call", "status": call.status, "at": call.created_at}
+        for call in await rows(CallRecord)
+    ]
+    timeline += [
+        {
+            "type": "change",
+            "action": change.action,
+            "details": change.details,
+            "at": change.created_at,
+        }
+        for change in await rows(ResolutionRecord)
+    ]
+    return sorted(timeline, key=_timeline_order)
+
+
+def _timeline_order(entry: dict[str, Any]) -> tuple[Any, int]:
+    """Rows saved together have the same time, so put causes before their results."""
+    if entry.get("kind") in ("delivery_failed", "started", "reminder_sent"):
+        return entry["at"], 0
+    return entry["at"], 1 if entry["type"] == "message" else 2
 
 
 def _describe(record: ConversationRecord) -> dict[str, Any]:

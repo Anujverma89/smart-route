@@ -57,6 +57,22 @@ class MessageRecord(Base):
     created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
 
 
+class EventRecord(Base):
+    """A timeline entry that is not a message, a call or a change in the TMS."""
+
+    __tablename__ = "shipment_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id"), index=True
+    )
+    # started, reminder_sent, handed_off, returned_to_agent, opted_out
+    # or opt_out_saved
+    kind: Mapped[str] = mapped_column(String(30))
+    detail: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
 class ResolutionRecord(Base):
     """One change written to the TMS."""
 

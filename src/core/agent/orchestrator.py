@@ -3,10 +3,10 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
+from src.core.agent.address import is_address, read_address
 from src.core.agent.conversation import Conversation
 from src.core.agent.language import (
     find_day_offsets,
-    find_pincode,
     find_slots,
     is_affirmative,
     is_stop,
@@ -16,13 +16,11 @@ from src.core.agent.prompt import build_system_prompt
 from src.core.agent.tool_registry import TOOLS, DeliveryTools, reason_question
 from src.core.integrations.base_adapter import TMSError
 from src.core.integrations.shipment_adapter import IST
+from src.core.llm.client import ModelError
 
 logger = logging.getLogger(__name__)
 
-# A longer message with a pincode probably has other address details too.
-MAX_PINCODE_REPLY_WORDS = 5
-
-Generate = Callable[..., Awaitable[Any]]
+ChooseTool = Callable[..., Awaitable[tuple[str | None, dict[str, Any]]]]
 
 
 class AgentOrchestrator:
@@ -33,8 +31,8 @@ class AgentOrchestrator:
     per shipment, and save the conversation after each call.
     """
 
-    def __init__(self, generate: Generate, tools: DeliveryTools):
-        self.generate = generate
+    def __init__(self, choose_tool: ChooseTool, tools: DeliveryTools):
+        self.choose_tool = choose_tool
         self.tools = tools
 
     def start(self, conversation: Conversation) -> str:
@@ -90,14 +88,20 @@ class AgentOrchestrator:
         self, conversation: Conversation
     ) -> tuple[str | None, dict[str, Any]]:
         system = build_system_prompt(conversation, datetime.now(IST).date())
-        response = await self.generate(
-            messages=[{"role": "system", "content": system}, *conversation.messages],
-            tools=TOOLS,
-        )
-        calls = response.message.tool_calls
-        if not calls:
+        try:
+            name, arguments = await self.choose_tool(
+                messages=[
+                    {"role": "system", "content": system},
+                    *conversation.messages_for_model(),
+                ],
+                tools=TOOLS,
+            )
+            # The model never sees an address, so any it gives is invented.
+            return name, {} if name == "propose_address" else arguments
+        except ModelError as exc:
+            # Ask the customer again. After a few tries the desk takes over.
+            logger.error("No answer from the model for %s: %s", conversation.awb, exc)
             return None, {}
-        return calls[0].function.name, dict(calls[0].function.arguments)
 
     async def _opt_out(self, conversation: Conversation) -> str:
         # Block messages first, so a TMS failure cannot leave the customer opted in.
@@ -128,10 +132,10 @@ def _obvious_tool(
     """
     if conversation.pending and is_affirmative(text):
         return "confirm_action", {}
-    pincode = find_pincode(text)
-    if pincode and conversation.address_draft.get("line1"):
-        if len(text.split()) <= MAX_PINCODE_REPLY_WORDS:
-            return "propose_address", {"pincode": pincode}
+    address = read_address(text, conversation.awaiting)
+    collecting = bool(conversation.awaiting or conversation.address_draft)
+    if is_address(address, collecting=collecting):
+        return "propose_address", address
     has_digits = any(c.isdecimal() for c in text)
     days = find_day_offsets(text, datetime.now(IST).date())
     if len(days) == 1 and len(find_slots(text)) == 1 and not has_digits:

@@ -66,21 +66,7 @@ TOOLS = [
     ),
     _tool(
         "propose_address",
-        "The customer gives a new or corrected address.",
-        {
-            "line1": {
-                "type": "string",
-                "description": "House or flat number, building and street",
-            },
-            "landmark": {
-                "type": "string",
-                "description": "Nearby landmark, empty if not given",
-            },
-            "pincode": {
-                "type": "string",
-                "description": "Latest pincode the customer wrote, empty if not given",
-            },
-        },
+        "The customer says the address is wrong or incomplete, or gives a new one.",
     ),
     _tool("propose_prepaid", "The customer has no cash or wants to pay online."),
     _tool(
@@ -120,6 +106,7 @@ class DeliveryTools:
         if handler is None:  # off_topic, an unknown tool, or no tool at all
             return self._redirect(conversation)
         conversation.unclear_turns = 0
+        conversation.awaiting = None
         try:
             return await handler(conversation, arguments)
         except TMSError as exc:
@@ -170,20 +157,23 @@ class DeliveryTools:
         self, conversation: Conversation, arguments: dict[str, Any]
     ) -> str:
         language = conversation.language
+        # The arguments come from read_address, or are empty if the model chose this.
         draft = conversation.address_draft
-        for name in ("line1", "landmark", "pincode"):
-            value = str(arguments.get(name) or "").strip()
-            if value:
-                draft[name] = value
+        if not arguments and len(draft) == 3:
+            draft.clear()  # the address we had is wrong, so start again
+        draft.update(arguments)
         line1 = draft.get("line1", "")
         landmark = draft.get("landmark", "")
-        pincode = ascii_digits(draft.get("pincode", ""))
+        pincode = draft.get("pincode", "")
 
         if not any(c.isdecimal() for c in line1):
+            conversation.awaiting = "line1"
             return render("ask_house_number", language)
         if not landmark:
+            conversation.awaiting = "landmark"
             return render("ask_landmark", language)
-        if not pincode or not conversation.customer_wrote_number(pincode):
+        conversation.awaiting = "pincode"
+        if not pincode:
             return render("ask_pincode", language)
         if not PINCODE.fullmatch(pincode):
             return render("invalid_pincode", language, pincode=pincode)
@@ -193,6 +183,7 @@ class DeliveryTools:
         if not result["serviceable"]:
             return render("pincode_not_served", language, pincode=pincode)
 
+        conversation.awaiting = None
         address = {
             "line1": line1,
             "landmark": landmark,

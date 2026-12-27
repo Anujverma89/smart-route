@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import random
+import re
 import uuid
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -11,9 +12,16 @@ from urllib.parse import quote
 
 import httpx
 
-from src.shared.constants import RETRY_AFTER_STATUS_CODE, RETRYABLE_STATUS_CODES
+from src.core.integrations.rate_limiter import RateLimiter
+from src.shared.constants import (
+    MAX_REQUESTS_PER_MINUTE,
+    RETRY_AFTER_STATUS_CODE,
+    RETRYABLE_STATUS_CODES,
+)
 
 logger = logging.getLogger(__name__)
+
+_limiter = RateLimiter(MAX_REQUESTS_PER_MINUTE)
 
 MAX_ATTEMPTS = 5
 BACKOFF_BASE_SECONDS = 1.0
@@ -92,8 +100,10 @@ class BaseTMSAdapter:
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
 
+        name = f"{method} {_without_pincode(path)}"  # for logs and errors
         attempt = 1
         while True:
+            await _limiter.wait(api_key or "")
             try:
                 response = await self.client.request(
                     method, path, params=params, json=body, headers=headers
@@ -103,7 +113,7 @@ class BaseTMSAdapter:
                 delay = _backoff(attempt)
                 if attempt >= MAX_ATTEMPTS:
                     raise TMSError(
-                        f"{method} {path} failed: {reason}",
+                        f"{name} failed: {reason}",
                         idempotency_key=idempotency_key,
                     ) from exc
             else:
@@ -119,12 +129,11 @@ class BaseTMSAdapter:
                     retryable = response.status_code in RETRYABLE_STATUS_CODES
 
                 if not retryable or attempt >= MAX_ATTEMPTS:
-                    raise _error_from(response, method, path, idempotency_key)
+                    raise _error_from(response, name, idempotency_key)
 
             logger.warning(
-                "%s %s: %s, attempt %d/%d, retrying in %.1fs",
-                method,
-                path,
+                "%s: %s, attempt %d/%d, retrying in %.1fs",
+                name,
                 reason,
                 attempt,
                 MAX_ATTEMPTS,
@@ -140,6 +149,11 @@ def path_segment(value: str) -> str:
     if value in ("", ".", ".."):
         raise ValueError(f"Invalid path value: {value!r}")
     return quote(value, safe="")
+
+
+def _without_pincode(path: str) -> str:
+    """A pincode is part of the customer's address, so keep it out of the logs."""
+    return re.sub(r"(?<=/pincodes/)[^/]+", "[pincode]", path)
 
 
 def _backoff(attempt: int) -> float:
@@ -162,7 +176,7 @@ def _rate_limit_wait(response: httpx.Response) -> float:
 
 
 def _error_from(
-    response: httpx.Response, method: str, path: str, idempotency_key: str | None
+    response: httpx.Response, name: str, idempotency_key: str | None
 ) -> TMSError:
     """Build an error from the API's {"error": {"code", "message"}} body."""
     try:
@@ -174,7 +188,7 @@ def _error_from(
         error = {}
     detail = error.get("message") or response.reason_phrase
     return TMSError(
-        f"{method} {path} returned {response.status_code}: {detail}",
+        f"{name} returned {response.status_code}: {detail}",
         status_code=response.status_code,
         code=error.get("code"),
         idempotency_key=idempotency_key,

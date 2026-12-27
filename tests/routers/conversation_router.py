@@ -43,7 +43,7 @@ async def start(payload: ConversationBaseSchema, db: AsyncSession = Depends(get_
         if exc.status_code in (401, 404):
             raise HTTPException(exc.status_code, str(exc)) from exc
         raise HTTPException(502, "The TMS is not available") from exc
-    return {"conversation_id": record.id, "status": record.status, "reply": reply}
+    return {"conversation_id": record.id, "messages": [{"text": reply}]}
 
 
 @router.post("/conversations/{conversation_id}/messages")
@@ -52,12 +52,12 @@ async def send_message(
     payload: CustomerMessageSchema,
     db: AsyncSession = Depends(get_db),
 ):
-    """Handle a customer message. `reply` is null when nothing may be sent."""
-    result = await handle_customer_message(db, conversation_id, payload.message)
+    """Handle a customer message. `messages` is empty when nothing may be sent."""
+    result = await handle_customer_message(db, conversation_id, payload.text)
     if result is None:
         raise HTTPException(404, "Conversation not found")
-    record, reply = result
-    return {"conversation_id": record.id, "status": record.status, "reply": reply}
+    _, reply = result
+    return {"messages": [{"text": reply}] if reply else []}
 
 
 @router.get("/conversations/{conversation_id}")

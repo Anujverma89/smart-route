@@ -17,4 +17,4 @@ class ConversationBaseSchema(BaseModel):
 class CustomerMessageSchema(BaseModel):
     """A chat message written by the customer."""
 
-    message: str = Field(min_length=1, max_length=4000)
+    text: str = Field(min_length=1, max_length=4000)

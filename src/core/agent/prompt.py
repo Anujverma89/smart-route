@@ -8,6 +8,8 @@ SYSTEM_PROMPT = """You sort replies from customers of Dellivery, a courier compa
 
 Read the customer's last message and call exactly one tool. Never answer with text.
 
+Personal details are hidden and shown as [name], [address], [pincode] or [phone number].
+
 Shipment: {items} from {brand}, cash on delivery, INR {cod_amount}, {city}.
 Why delivery failed: {courier_remark}
 Days: {days}
@@ -16,7 +18,7 @@ Waiting for the customer to confirm: {pending}
 Which tool to call:
 - confirm_action: something is waiting and the customer agrees (yes, correct, haan, sahi hai, हाँ, ஆம், சரி)
 - propose_reattempt: the customer wants the order and names a day or time
-- propose_address: the customer gives an address, landmark or pincode. Combine it with details from earlier messages.
+- propose_address: the customer says the address is wrong or incomplete, or gives an address
 - propose_prepaid: the customer has no cash or asks to pay online
 - propose_return: the customer does not want the order, wants to cancel, or never ordered it
 - refuse_offer: the customer asks for a discount, refund, free delivery or lower price

@@ -140,12 +140,6 @@ def find_slots(text: str) -> set[str]:
     return {slot for slot, names in SLOT_WORDS.items() if words.intersection(names)}
 
 
-def find_pincode(text: str) -> str | None:
-    """Return the only number in the text, if it has the length of a pincode."""
-    numbers = re.findall(r"\d+", text)
-    return ascii_digits(numbers[0]) if [len(n) for n in numbers] == [6] else None
-
-
 def ascii_digits(text: str) -> str:
     """Keep only the digits, converting Hindi and Tamil ones to 0-9."""
     return "".join(str(unicodedata.decimal(c)) for c in text if c.isdecimal())

@@ -4,7 +4,7 @@ from functools import lru_cache
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", case_sensitive=False, extra="ignore"
+        env_file=".env", case_sensitive=False, extra="ignore", env_ignore_empty=True
     )
 
     app_name: str | None
@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     base_api_uri: str | None
     postgresql_uri: str | None
     env: str
+
+    # A hosted model with an OpenAI-style API, such as https://api.groq.com/openai/v1.
+    # Without a URL, the local Ollama model is used.
+    llm_base_url: str | None = None
+    llm_api_key: str | None = None
+    llm_model: str | None = None
 
     # Phone calls stay off until all four are set.
     twilio_account_sid: str | None = None

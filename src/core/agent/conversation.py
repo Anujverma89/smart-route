@@ -2,7 +2,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from src.core.agent.language import ascii_digits, detect_language
+from src.core.agent.address import mask_address
+from src.core.agent.language import detect_language
 
 PHONE_NUMBER = re.compile(r"(?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
 
@@ -43,6 +44,8 @@ class Conversation:
     pending: PendingAction | None = None
     # Address details collected so far, while the customer is still sending the rest.
     address_draft: dict[str, str] = field(default_factory=dict)
+    # The address detail we asked for last: line1, landmark or pincode.
+    awaiting: str | None = None
     # Changes written to the TMS, as {"name", "arguments"}.
     completed_actions: list[dict[str, Any]] = field(default_factory=list)
     # Turns in a row in which the model could not tell what the customer wants.
@@ -78,9 +81,30 @@ class Conversation:
         """What the customer wrote, newest first."""
         return [m["content"] for m in reversed(self.messages) if m["role"] == "user"]
 
-    def customer_wrote_number(self, number: str) -> bool:
-        """Check a number came from the customer and was not made up by the model."""
-        return any(number in ascii_digits(text) for text in self.customer_messages)
+    def messages_for_model(self) -> list[dict[str, str]]:
+        """Return the messages without the customer's name, phone number or address.
+
+        Addresses are read in code, so the model does not need them. Phone numbers are
+        already masked when a message is added.
+        """
+        details = set(self.address_draft.values())
+        for action in self.completed_actions:
+            if action["name"] == "address":
+                details.update(
+                    action["arguments"][name] for name in ("line1", "landmark", "pincode")
+                )
+        names = (self.customer_name, *self.customer_name.split())
+
+        masked = []
+        for message in self.messages:
+            text = message["content"]
+            for detail in sorted(filter(None, details), key=len, reverse=True):
+                text = re.sub(re.escape(detail), "[address]", text, flags=re.I)
+            text = mask_address(text)
+            for name in names:
+                text = re.sub(rf"\b{re.escape(name)}\b", "[name]", text)
+            masked.append({**message, "content": text})
+        return masked
 
     def hand_off(self, reason: str) -> None:
         self.status = "handed_off"

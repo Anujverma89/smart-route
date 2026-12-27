@@ -122,7 +122,9 @@ def _summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
     for row in ndrs:
         by_reason[row["reason_code"]][row["resolution_status"]] += 1
     return {
-        "ndrs": len(ndrs),
+        # Counts conversations started. Delivery to the customer is not tracked yet.
+        "contacted": len(ndrs),
+        "resolved": sum(bool(row["changes"]) for row in ndrs),
         "by_resolution_status": Counter(r["resolution_status"] for r in rows),
         "by_reason_code": by_reason,
         "rescued": len(rescued),
