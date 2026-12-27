@@ -11,7 +11,9 @@ async def generate(messages, tools):
     response = await ollama_client.chat(
         model=MODEL,
         messages=messages,
-        tools=tools
+        tools=tools,
+        # Repeatable tool calls matter more here than varied wording.
+        options={"temperature": 0},
     )
 
     return response

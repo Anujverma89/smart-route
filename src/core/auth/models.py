@@ -1,5 +1,3 @@
-# app/models/delivery_tms.py
-
 from sqlalchemy import String, DateTime, func
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -20,6 +18,11 @@ class DeliveryTMSTenant(Base):
         String(512),
         nullable=False
     )
+    
+    tenant_id: Mapped[str] = mapped_column(
+            String(512),
+            nullable=False
+        )
 
     created_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True),

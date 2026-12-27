@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'">
+  <title>NDR desk</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="console.css">
+  <script src="console.js" defer></script>
+</head>
+<body>
+  <main id="sign-in" hidden>
+    <form id="sign-in-form">
+      <h1>NDR desk</h1>
+      <label for="api-key">TMS API key</label>
+      <input id="api-key" type="password" autocomplete="current-password" required>
+      <p class="error" id="sign-in-error" role="alert"></p>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+  </main>
+
+  <div id="console" hidden>
+    <header>
+      <h1>NDR desk</h1>
+      <dl id="summary"></dl>
+      <button id="sign-out" type="button">Sign out</button>
+    </header>
+    <p class="error" id="connection-error" role="alert"></p>
+    <div id="workspace">
+      <section id="queue" aria-label="Conversations">
+        <nav id="views" aria-label="Filter conversations"></nav>
+        <input id="search" type="search" placeholder="Search AWB, customer or brand" aria-label="Search conversations">
+        <ul id="list"></ul>
+        <button id="more" type="button" hidden>Show more</button>
+      </section>
+      <section id="detail" aria-label="Conversation"></section>
+    </div>
+  </div>
+</body>
+</html>

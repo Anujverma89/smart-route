@@ -10,7 +10,9 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
+    "av<17",
     "fastapi[standard]>=0.168.4",
+    "faster-whisper>=1.2.1",
     "fastmcp>=4.2.11",
     "mcp[cli]>=2.4.0",
     "ollama>=0.6.5",

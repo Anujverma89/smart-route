@@ -3,22 +3,22 @@ CREATE_TENANT = "/v1/sandbox/tenants"
 
 # NDR
 GET_NDR = "/v1/ndr"
-GET_NDR_OPEN = "/v1/ndr?status=open&page=1&per_page=50"
-GET_NDR_CLOSED = "/v1/ndr?status=closed&page=1&per_page=50"
-GET_NDR_BY_AWB = "/v1/ndr?awb={awb}"
+GET_NDR_OPEN = "/v1/ndr?" #/v1/ndr?status=open&page=1&per_page=50
+GET_NDR_CLOSED = "/v1/ndr?" #/v1/ndr?status=closed&page=1&per_page=50
+GET_NDR_BY_AWB = "/v1/ndr?" # /v1/ndr?awb={awb}
 
 
 # Shipments
-GET_SHIPMENT = "/v1/shipments/{awb}"
-REATTEMPT_SHIPMENT = "/v1/shipments/{awb}/reattempt"
-UPDATE_SHIPMENT_ADDRESS = "/v1/shipments/{awb}/address"
-UPDATE_PAYMENT_MODE = "/v1/shipments/{awb}/payment-mode"
-REQUEST_RTO = "/v1/shipments/{awb}/rto"
-OPT_OUT_SHIPMENT = "/v1/shipments/{awb}/opt-out"
+GET_SHIPMENT = "/v1/shipments/" #/v1/shipments/{awb}
+REATTEMPT_SHIPMENT = "/v1/shipments/" #/v1/shipments/{awb}/reattempt
+UPDATE_SHIPMENT_ADDRESS = "/v1/shipments/" #/v1/shipments/{awb}/address
+UPDATE_PAYMENT_MODE = "/v1/shipments/" #/v1/shipments/{awb}/payment-mode
+REQUEST_RTO = "/v1/shipments/" #/v1/shipments/{awb}/rto
+OPT_OUT_SHIPMENT = "/v1/shipments/" #/v1/shipments/{awb}/opt-out
 
 
 # Pincode
-GET_PINCODE_SERVICEABILITY = "/v1/pincodes/{pincode}"
+GET_PINCODE_SERVICEABILITY = "/v1/pincodes/" #"v1/pincodes/{pincodes}"
 
 
 # Webhooks

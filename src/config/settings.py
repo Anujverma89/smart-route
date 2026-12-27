@@ -12,6 +12,19 @@ class Settings(BaseSettings):
     api_key: str | None = None
     base_api_uri: str | None
     postgresql_uri: str | None
+    env: str
+
+    # Phone calls stay off until all four are set.
+    twilio_account_sid: str | None = None
+    twilio_auth_token: str | None = None
+    twilio_from_number: str | None = None
+    public_base_url: str | None = None  # where Twilio can reach this app
+
+    whisper_model: str = "small"
+
+    # Used for the cost per rescued shipment. It is not shown until both are set.
+    cost_per_message_inr: float | None = None
+    cost_per_call_inr: float | None = None
 
 
 @lru_cache(maxsize=1)
