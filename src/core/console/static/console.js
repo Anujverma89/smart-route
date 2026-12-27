@@ -36,7 +36,20 @@ const api = (path, method, body) => request(`/console${path}`, method, body);
 
 /* Sign in */
 
+function showConsole() {
+  $("sign-in").hidden = true;
+  $("console").hidden = false;
+}
+
+function showSkeleton() {
+  $("summary").replaceChildren(...Array.from({ length: 6 }, () => el("div", {}, bone("90px"))));
+  showViews(null);
+  $("list").replaceChildren(...skeletonList());
+  showConsole();
+}
+
 function showSignIn() {
+  rememberSignIn(false);
   clearTimeout(refreshTimer);
   summaryAt = 0;
   Object.assign(state, { view: "desk", reason: "", search: "", pages: 1, selected: null, shown: "" });
@@ -57,6 +70,8 @@ $("sign-in-form").addEventListener("submit", async (event) => {
   try {
     await api("/session", "POST", { api_key: $("api-key").value.trim() });
     $("api-key").value = "";
+    rememberSignIn(true);
+    showSkeleton();
     await refresh();
   } catch (error) {
     $("sign-in-error").textContent =
@@ -81,13 +96,12 @@ async function refresh() {
   clearTimeout(refreshTimer);
   try {
     await Promise.all([loadSummary(), loadList(), loadDetail()]);
-    $("sign-in").hidden = true;
-    $("console").hidden = false;
+    rememberSignIn(true);
+    showConsole();
     $("connection-error").textContent = "";
   } catch (error) {
     if (error.status === 401) return showSignIn();
-    $("console").hidden = false;
-    $("sign-in").hidden = true;
+    showConsole();
     $("connection-error").textContent = `Could not refresh: ${error.message}`;
   }
   clearTimeout(refreshTimer); // another refresh may have finished first
@@ -127,16 +141,22 @@ async function loadList() {
     if (!result.has_more) break;
   }
   if (view !== state.view || reason !== state.reason || search !== state.search) return; // a newer request is running
+  showViews(result.counts);
+  $("list").replaceChildren(...(rows.length ? rows.map(listItem) : [emptyList()]));
+  $("more").hidden = !result.has_more;
+}
+
+function showViews(counts) {
   $("views").replaceChildren(
     ...Object.entries(VIEWS).map(([name, label]) => {
-      const button = el("button", { type: "button", textContent: `${label} ${result.counts[name]}` });
-      button.setAttribute("aria-pressed", name === view);
+      const button = el("button", {
+        type: "button", textContent: counts ? `${label} ${counts[name]}` : label,
+      });
+      button.setAttribute("aria-pressed", name === state.view);
       button.onclick = () => changeList({ view: name });
       return button;
     }),
   );
-  $("list").replaceChildren(...(rows.length ? rows.map(listItem) : [emptyList()]));
-  $("more").hidden = !result.has_more;
 }
 
 function emptyList() {
@@ -163,6 +183,13 @@ function listItem(row) {
 
 async function changeList(change) {
   Object.assign(state, { pages: 1 }, change);
+  if (!change.pages) {
+    for (const [index, button] of [...$("views").children].entries()) {
+      button.setAttribute("aria-pressed", Object.keys(VIEWS)[index] === state.view);
+    }
+    $("list").replaceChildren(...skeletonList());
+    $("more").hidden = true;
+  }
   await refresh();
 }
 
@@ -186,6 +213,7 @@ async function select(id) {
   for (const button of $("list").querySelectorAll("button")) {
     button.setAttribute("aria-current", button.dataset.id === id);
   }
+  if (id) $("detail").replaceChildren(...skeletonThread());
   await refresh();
 }
 
@@ -307,5 +335,6 @@ function replyArea(data) {
   return form;
 }
 
+if (wasSignedIn()) showSkeleton();
 refresh();
 keepPolling();

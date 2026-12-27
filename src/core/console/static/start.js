@@ -4,6 +4,8 @@ const TEST_WAIT_MS = 90000;
 let polling = false;
 
 function showForm() {
+  rememberSignIn(false);
+  $("loading").hidden = true;
   $("running").hidden = true;
   $("start-form").hidden = false;
   $("api-key").focus();
@@ -13,6 +15,8 @@ function showFeed(feed, error) {
   if (error?.status === 401) return showForm();
   $("error").textContent = error ? error.message : "";
   if (!feed?.started) return;
+  rememberSignIn(true);
+  $("loading").hidden = true;
   $("start-form").hidden = true;
   $("running").hidden = false;
 
@@ -101,8 +105,12 @@ async function waitFor(awb) {
   $("test-result").textContent = `${awb} has not arrived yet. Polling will pick it up.`;
 }
 
+if (wasSignedIn()) $("loading").hidden = false;
+else showForm();
+
 // Someone who is already signed in goes straight on. Starting twice is harmless.
 request("/intake", "POST").then(begin, (error) => {
+  if (error.status === 401 && !$("start-form").hidden) return; // already shown, maybe in use
   showForm();
   if (error.status !== 401) $("error").textContent = error.message;
 });

@@ -17,6 +17,14 @@
       <p class="muted">Contacts every customer whose delivery failed, and books what they choose in the TMS.</p>
     </div>
 
+    <div id="loading" role="status" hidden>
+      <span class="sr-only">Loading</span>
+      <span class="bone" id="bone-title"></span>
+      <span class="bone"></span>
+      <span class="bone"></span>
+      <span class="bone" id="bone-buttons"></span>
+    </div>
+
     <form id="start-form" hidden>
       <label for="api-key">TMS API key</label>
       <input id="api-key" type="password" autocomplete="current-password" required>

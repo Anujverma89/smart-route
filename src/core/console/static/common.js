@@ -28,6 +28,44 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+/* Placeholders in the shape of what is loading */
+
+function bone(width) {
+  const node = el("span", { className: "bone" });
+  node.style.width = width;
+  return node;
+}
+
+function skeletonList(rows = 9) {
+  return Array.from({ length: rows }, () => {
+    const row = el("li", { className: "skeleton-row" },
+      bone("55%"), bone("70px"), bone("75%"), bone("95px"));
+    row.setAttribute("aria-hidden", "true");
+    return row;
+  });
+}
+
+function skeletonThread() {
+  const bubble = (width, outgoing) => {
+    const node = el("div", { className: outgoing ? "message outgoing bone" : "message bone" });
+    node.style.width = width;
+    return node;
+  };
+  const parts = [
+    el("div", { className: "detail-head" },
+      el("div", { className: "facts skeleton-facts" }, bone("160px"), bone("300px"))),
+    el("div", { className: "thread" },
+      bubble("70%"), bubble("40%", true), bubble("55%"), bubble("25%", true)),
+  ];
+  for (const part of parts) part.setAttribute("aria-hidden", "true");
+  return [...parts, el("p", { className: "sr-only", role: "status", textContent: "Loading" })];
+}
+
+// Remembers only that someone signed in here, to choose between a skeleton and the form.
+const wasSignedIn = () => localStorage.getItem("signed-in") === "yes";
+const rememberSignIn = (signedIn) =>
+  signedIn ? localStorage.setItem("signed-in", "yes") : localStorage.removeItem("signed-in");
+
 function time(value) {
   return new Date(value).toLocaleString("en-IN", {
     timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit",

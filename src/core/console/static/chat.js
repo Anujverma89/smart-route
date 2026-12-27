@@ -65,6 +65,8 @@ $("search").addEventListener("input", () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
     Object.assign(state, { search: $("search").value.trim(), pages: 1 });
+    $("list").replaceChildren(...skeletonList());
+    $("more").hidden = true;
     refresh({ list: true });
   }, 300);
 });
@@ -81,9 +83,9 @@ function select(id) {
   for (const button of $("list").querySelectorAll("button")) {
     button.setAttribute("aria-current", button.dataset.id === id);
   }
-  $("detail").replaceChildren(el("p", {
-    className: "empty", textContent: id ? "Opening…" : "Choose a conversation.",
-  }));
+  $("detail").replaceChildren(...(id ? skeletonThread() : [
+    el("p", { className: "empty", textContent: "Choose a conversation." }),
+  ]));
   refresh();
 }
 
@@ -207,5 +209,7 @@ async function send(id, input) {
   }
 }
 
+$("list").append(...skeletonList());
+if (state.selected) $("detail").append(...skeletonThread());
 refresh({ list: true });
 keepPolling();

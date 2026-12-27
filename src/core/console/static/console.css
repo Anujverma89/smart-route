@@ -26,6 +26,18 @@ button:disabled { opacity: .55; cursor: default; }
 .error { color: var(--error); }
 .error:empty { display: none; }
 .muted { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.bone { display: block; height: 14px; max-width: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--line) 30%, var(--selected) 50%, var(--line) 70%) 0 0 / 300% 100%; animation: shimmer 1.4s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .bone { animation: none; } }
+.skeleton-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 14px; border-bottom: 1px solid var(--line); }
+.skeleton-row > :nth-child(even) { justify-self: end; }
+.skeleton-facts { gap: 10px; }
+.message.bone { height: 46px; flex: none; }
+#loading { display: grid; gap: 12px; }
+#bone-title { width: 45%; height: 20px; }
+#bone-buttons { width: 70%; height: 38px; margin-top: 14px; }
 a { color: var(--accent); }
 header nav { display: flex; gap: 16px; }
 
