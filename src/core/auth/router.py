@@ -23,11 +23,6 @@ class TenantResponse(BaseModel):
     tenant_id: str
 
 
-@router.post("/login")
-async def login():
-    return {"message": "Login endpoint"}
-
-
 @router.post("/register", response_model=TenantResponse)
 async def register(
     db: AsyncSession = Depends(get_db),
